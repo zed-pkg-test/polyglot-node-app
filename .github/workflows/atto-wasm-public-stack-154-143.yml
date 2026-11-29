@@ -1,0 +1,82 @@
+name: Atto WASM public exact canary and transactional arena stack
+on:
+  push:
+    branches: ["ci/atto-wasm-public-stack-154-143-20261129"]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    steps:
+      - name: Source-free allocation control
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_OS:-}" = Linux
+          test "${GITHUB_ACTIONS:-}" = true
+          test -n "${RUNNER_NAME:-}"
+      - name: Fetch public immutable integration tree anonymously
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir source
+          cd source
+          git init
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.wasm.git 6d0eb5609e643e3e52843492d4cfb938e9ae8f0f
+          git -c core.autocrlf=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = 6d0eb5609e643e3e52843492d4cfb938e9ae8f0f
+          test "$(git rev-parse 'HEAD^{tree}')" = 16b85879280f19742bca753c6ae4b98509406b64
+          git fsck --strict --no-reflogs
+          git diff --quiet HEAD --
+          test -z "$(git ls-files --others --exclude-standard)"
+          git log -1 --format='%H %T'
+          test "$(git hash-object .github/workflows/source-free-runner-canary.yml)" = c6eac55c4070596e60c3d7fac09947215dc87aae
+      - name: Execute exact canary shell in real carrier metadata context
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, pathlib
+          lines = pathlib.Path('.github/workflows/source-free-runner-canary.yml').read_text().splitlines()
+          idx = lines.index('        run: |')
+          body = '\n'.join(line[10:] for line in lines[idx+1:] if line.startswith('          ')) + '\n'
+          needle = '$' + '{{ github.sha }}'
+          assert body.count(needle) == 1
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'exact-canary.sh').write_text(body.replace(needle, os.environ['GITHUB_SHA']))
+          PY
+          export EXPECTED_REPOSITORY="$GITHUB_REPOSITORY"
+          export EXPECTED_REPOSITORY_ID="$GITHUB_REPOSITORY_ID"
+          export EXPECTED_RUN_ID="$GITHUB_RUN_ID"
+          export EXPECTED_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT"
+          bash "$RUNNER_TEMP/exact-canary.sh"
+          if EXPECTED_RUN_ID=0 bash "$RUNNER_TEMP/exact-canary.sh"; then exit 1; fi
+          if EXPECTED_RUN_ATTEMPT=bad bash "$RUNNER_TEMP/exact-canary.sh"; then exit 1; fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Execute transactional arena regression stack
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap tests/actor-arena-drop-transactional.test.mjs tests/actor-arena-native-intrinsics.test.mjs tests/actor-arena-splice-species.test.mjs tests/actor-arena-transactional-main.test.mjs tests/actor-arena-weakmap-constructor.test.mjs tests/actor-arena.test.mjs tests/actor-frame-stacks.test.mjs | tee "$RUNNER_TEMP/arena.tap"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/arena.tap"
+          grep -Fx '# skipped 0' "$RUNNER_TEMP/arena.tap"
+          grep -Eq '^# pass [1-9][0-9]*$' "$RUNNER_TEMP/arena.tap"
+      - name: Install clang and lld
+        if: matrix.node == '22'
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Complete host suite
+        if: matrix.node == '22'
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm test | tee "$RUNNER_TEMP/full.tap"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/full.tap"
+          echo 'Host tests only; compiler-dependent skips remain NOT_EXECUTED.'
