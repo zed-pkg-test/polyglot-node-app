@@ -1,0 +1,54 @@
+name: Atto WASM exact retirement and arena stack
+on:
+  push:
+    branches: ["ci/atto-wasm-public-retirement-399-145-20261129"]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    steps:
+      - name: Check runner and fetch exact public source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$RUNNER_NAME"
+          mkdir source
+          cd source
+          git init
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.wasm.git 7b2435c5bef4448df3613f3131061f31b9df486e
+          git -c core.autocrlf=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = 7b2435c5bef4448df3613f3131061f31b9df486e
+          test "$(git rev-parse 'HEAD^{tree}')" = ff68572c86aac12a8f7c1dc3171ca9ddc6c40b8c
+          git fsck --strict --no-reflogs
+          git diff --quiet HEAD --
+          test -z "$(git ls-files --others --exclude-standard)"
+          git log -1 --format='%H %T'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Run focused native-worker and arena checks
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap tests/tenant-worker-retirement-credit.test.mjs tests/worker-termination-confirmation.test.mjs tests/isolated-wasm-infinite-loop-interruption.test.mjs tests/tenant-worker-memory.test.mjs tests/tenant-lifecycle-refinement.test.mjs tests/actor-arena-negative-index.test.mjs tests/actor-arena-primordial-authority.test.mjs tests/actor-arena.test.mjs tests/actor-frame-stacks.test.mjs | tee "$RUNNER_TEMP/focused.tap"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/focused.tap"
+          grep -Fx '# skipped 0' "$RUNNER_TEMP/focused.tap"
+          grep -Eq '^# pass [1-9][0-9]*$' "$RUNNER_TEMP/focused.tap"
+      - name: Install clang and lld
+        if: matrix.node == '22'
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Full host test suite
+        if: matrix.node == '22'
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm test | tee "$RUNNER_TEMP/full.tap"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/full.tap"
+          echo 'Host evidence only; skipped compiler cases remain NOT_EXECUTED.'
