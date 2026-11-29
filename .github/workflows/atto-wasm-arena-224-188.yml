@@ -1,0 +1,50 @@
+name: Atto WASM exact arena and frame integration
+on:
+  push:
+    branches: ["ci/atto-wasm-arena-224-188-20261129"]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    steps:
+      - name: Fetch exact public source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir source
+          cd source
+          git init
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.wasm.git 62c75c473a1aa9c68548797399668ce751f8fdb2
+          git -c core.autocrlf=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = 62c75c473a1aa9c68548797399668ce751f8fdb2
+          test "$(git rev-parse 'HEAD^{tree}')" = 77c55c8fb4da8e1f8b78189e885996cf1943db02
+          git fsck --strict --no-reflogs
+          git diff --quiet HEAD --
+          test -z "$(git ls-files --others --exclude-standard)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install clang and lld
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Focused arena and frame execution
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap tests/actor-arena*.test.mjs tests/actor-frame*.test.mjs tests/pooled-managed-frame-worker.test.mjs tests/pooled-actor-frame-turn.test.mjs | tee "$RUNNER_TEMP/focused.tap"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/focused.tap"
+          grep -Fx '# skipped 0' "$RUNNER_TEMP/focused.tap"
+          grep -Eq '^# pass [1-9][0-9]*$' "$RUNNER_TEMP/focused.tap"
+      - name: Full host regression
+        if: matrix.node == '22'
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm test | tee "$RUNNER_TEMP/full.tap"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/full.tap"
