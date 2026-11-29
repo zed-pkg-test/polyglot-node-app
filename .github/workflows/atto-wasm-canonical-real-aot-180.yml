@@ -12,7 +12,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for spec in 'wasm:atto-source.wasm:be047381619c6f3c87c6eb172b2cdcf94d47cb95:9e0f258ae84edb7fd24dec3f8eb85cd484530d1b' 'llvm:atto-source.llvm:b83f540269a256e549cc9160b6b43bf37d33fb0f:26e85b258061b206e4a145825df6dfe11065a499'; do
+          for spec in 'wasm:atto-source.wasm:438f71fe72545173d10d62ae46bba0d1117228d8:f5025a84749f13e1df6263c31a3070677d166f66' 'llvm:atto-source.llvm:b83f540269a256e549cc9160b6b43bf37d33fb0f:26e85b258061b206e4a145825df6dfe11065a499'; do
             IFS=: read -r dir repo commit tree <<< "$spec"
             git init "$dir"
             GIT_TERMINAL_PROMPT=0 git -C "$dir" -c credential.helper= fetch --no-tags --depth=1 "https://github.com/atto-lang/$repo.git" "$commit"
