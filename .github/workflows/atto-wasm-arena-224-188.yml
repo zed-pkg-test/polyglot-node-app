@@ -19,10 +19,10 @@ jobs:
           mkdir source
           cd source
           git init
-          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.wasm.git 62c75c473a1aa9c68548797399668ce751f8fdb2
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.wasm.git afe5db7a0288baa5387bfe90ad65228ac2491fd6
           git -c core.autocrlf=false checkout --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = 62c75c473a1aa9c68548797399668ce751f8fdb2
-          test "$(git rev-parse 'HEAD^{tree}')" = 77c55c8fb4da8e1f8b78189e885996cf1943db02
+          test "$(git rev-parse HEAD)" = afe5db7a0288baa5387bfe90ad65228ac2491fd6
+          test "$(git rev-parse 'HEAD^{tree}')" = 7d7bed2720a1f2225165c79da55effc24e700629
           git fsck --strict --no-reflogs
           git diff --quiet HEAD --
           test -z "$(git ls-files --others --exclude-standard)"
