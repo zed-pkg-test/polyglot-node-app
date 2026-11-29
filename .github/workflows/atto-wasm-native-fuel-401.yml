@@ -1,0 +1,54 @@
+name: Atto WASM native fuel model and compiler-free AOT
+on:
+  push:
+    branches: ["ci/atto-wasm-native-fuel-401-20261129"]
+permissions: {}
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Fetch exact public tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir source
+          cd source
+          git init
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.wasm.git d0d2b87e3dbb68827976df2f3ff8c05955062467
+          git -c core.autocrlf=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = d0d2b87e3dbb68827976df2f3ff8c05955062467
+          test "$(git rev-parse 'HEAD^{tree}')" = e2c953d8c3b4805267227b56a86ebe97e43a4e8c
+          git fsck --strict --no-reflogs
+          git diff --quiet HEAD --
+          test -z "$(git ls-files --others --exclude-standard)"
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.96.0 --profile minimal
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Execute dependency-free native fuel model
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc --version
+          rustc --edition=2021 --deny warnings --test aot-host/run/src/tenant_fuel.rs -o "$RUNNER_TEMP/fuel-test"
+          "$RUNNER_TEMP/fuel-test" --nocapture
+      - name: Architecture contract
+        working-directory: source
+        run: node --test tests/aot-architecture.test.mjs tests/real-aot-gate.test.mjs
+      - name: Native runner and precompiler tests
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --manifest-path aot-host/run/Cargo.toml
+          cargo test --locked --manifest-path aot-host/precompile/Cargo.toml
+          cargo tree --locked --manifest-path aot-host/run/Cargo.toml --features insecure-dev-caller-pin > "$RUNNER_TEMP/runtime-tree"
+          if grep -E 'wasmtime(-internal)?-(cranelift|winch)' "$RUNNER_TEMP/runtime-tree"; then exit 1; fi
+      - name: Install LLVM linker
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Run native AOT smoke
+        working-directory: source
+        run: bash aot-host/tests/smoke.sh
