@@ -1,0 +1,42 @@
+name: Atto WASM bounded arena refinement
+on:
+  push:
+    branches: ["ci/atto-wasm-arena-bitmap-refinement-400-20261129"]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    steps:
+      - name: Fetch exact public source without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$RUNNER_NAME"
+          mkdir source
+          cd source
+          git init
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.wasm.git 78971c7a1bcde7f5bd50ee51b497c3f58b7fe4f7
+          git -c core.autocrlf=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = 78971c7a1bcde7f5bd50ee51b497c3f58b7fe4f7
+          test "$(git rev-parse 'HEAD^{tree}')" = aa7f2bacd93b79246daa9ee5641bcc89b2adc496
+          git fsck --strict --no-reflogs
+          git diff --quiet HEAD --
+          test -z "$(git ls-files --others --exclude-standard)"
+          git log -1 --format='%H %T'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Execute bounded refinement and lifecycle regression
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap tests/actor-arena-bitmap-refinement.test.mjs tests/actor-arena.test.mjs tests/actor-frame-stacks.test.mjs tests/tenant-lifecycle-refinement.test.mjs tests/tenant-worker-retirement-credit.test.mjs | tee "$RUNNER_TEMP/refinement.tap"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/refinement.tap"
+          grep -Fx '# skipped 0' "$RUNNER_TEMP/refinement.tap"
+          grep -Eq '^# pass [1-9][0-9]*$' "$RUNNER_TEMP/refinement.tap"
