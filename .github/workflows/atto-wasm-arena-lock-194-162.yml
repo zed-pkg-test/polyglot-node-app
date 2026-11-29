@@ -1,0 +1,51 @@
+name: Atto WASM exact frame metadata and AOT lock maintenance
+on:
+  push:
+    branches: ["ci/atto-wasm-arena-lock-194-162-20261129"]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    steps:
+      - name: Fetch exact public tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir source
+          cd source
+          git init
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.wasm.git c6ed432d4a23645929895174415a216dfae66c22
+          git -c core.autocrlf=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = c6ed432d4a23645929895174415a216dfae66c22
+          test "$(git rev-parse 'HEAD^{tree}')" = 4437fc82078a3223680a81095c4a1a6db02223c2
+          git fsck --strict --no-reflogs
+          git diff --quiet HEAD --
+          test -z "$(git ls-files --others --exclude-standard)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Focused regressions
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap tests/actor-arena*.test.mjs tests/actor-frame*.test.mjs tests/wasmtime-lock-upgrade.test.mjs tests/aot-architecture.test.mjs | tee "$RUNNER_TEMP/focused.tap"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/focused.tap"
+          grep -Fx '# skipped 0' "$RUNNER_TEMP/focused.tap"
+          grep -Eq '^# pass [1-9][0-9]*$' "$RUNNER_TEMP/focused.tap"
+      - name: Install clang and lld
+        if: matrix.node == '22'
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Full host regression
+        if: matrix.node == '22'
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm test | tee "$RUNNER_TEMP/full.tap"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/full.tap"
