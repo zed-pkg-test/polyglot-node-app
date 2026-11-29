@@ -29,7 +29,7 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
-          node --test tests/canonical-percent-source-bridge.test.mjs tests/retired-operators-source-denial.test.mjs tests/raw-source-control-policy.test.mjs tests/source-control-admission.test.mjs | tee "$RUNNER_TEMP/focused.tap"
+          node --test --test-reporter=tap tests/canonical-percent-source-bridge.test.mjs tests/retired-operators-source-denial.test.mjs tests/raw-source-control-policy.test.mjs tests/source-control-admission.test.mjs | tee "$RUNNER_TEMP/focused.tap"
           grep -Fx '# fail 0' "$RUNNER_TEMP/focused.tap"
           grep -Fx '# skipped 0' "$RUNNER_TEMP/focused.tap"
       - name: Install native linker
