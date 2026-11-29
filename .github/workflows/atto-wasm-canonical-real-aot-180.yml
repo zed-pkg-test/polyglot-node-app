@@ -1,0 +1,62 @@
+name: Atto canonical source to native AOT
+on:
+  push:
+    branches: ["ci/atto-wasm-canonical-real-aot-180-20261129"]
+permissions: {}
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Fetch exact public Wasm and LLVM trees
+        shell: bash
+        run: |
+          set -euo pipefail
+          for spec in 'wasm:atto-source.wasm:be047381619c6f3c87c6eb172b2cdcf94d47cb95:9e0f258ae84edb7fd24dec3f8eb85cd484530d1b' 'llvm:atto-source.llvm:b83f540269a256e549cc9160b6b43bf37d33fb0f:26e85b258061b206e4a145825df6dfe11065a499'; do
+            IFS=: read -r dir repo commit tree <<< "$spec"
+            git init "$dir"
+            GIT_TERMINAL_PROMPT=0 git -C "$dir" -c credential.helper= fetch --no-tags --depth=1 "https://github.com/atto-lang/$repo.git" "$commit"
+            git -C "$dir" -c core.autocrlf=false checkout --detach FETCH_HEAD
+            test "$(git -C "$dir" rev-parse HEAD)" = "$commit"
+            test "$(git -C "$dir" rev-parse 'HEAD^{tree}')" = "$tree"
+            git -C "$dir" fsck --strict --no-reflogs
+            git -C "$dir" diff --quiet HEAD --
+            test -z "$(git -C "$dir" ls-files --others --exclude-standard)"
+          done
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install pinned Rust and LLVM linker
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake clang lld llvm-dev python3
+      - name: Build pinned native Atto LLVM frontend
+        run: |
+          set -euo pipefail
+          cmake -S llvm -B llvm-build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          cmake --build llvm-build --target oreslang-llvmc --parallel 2
+          test -x "$PWD/llvm-build/oreslang-llvmc"
+          echo "ORESLANG_LLVM_COMPILER=$PWD/llvm-build/oreslang-llvmc" >> "$GITHUB_ENV"
+          echo "ORESLANG_LLVM_COMPILER_SHA256=$(sha256sum llvm-build/oreslang-llvmc | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+          echo "ORESLANG_LLVM_SOURCE_SHA=b83f540269a256e549cc9160b6b43bf37d33fb0f" >> "$GITHUB_ENV"
+      - name: Build separately pinned AOT tools and assert compiler-free runner
+        working-directory: wasm
+        run: |
+          set -euo pipefail
+          cargo build --locked --manifest-path aot-host/precompile/Cargo.toml --bin oreslang-aot-build
+          cargo build --locked --manifest-path aot-host/run/Cargo.toml --features insecure-dev-caller-pin
+          cargo tree --locked --manifest-path aot-host/run/Cargo.toml --features insecure-dev-caller-pin > "$RUNNER_TEMP/runtime-tree"
+          if grep -E 'wasmtime(-internal)?-(cranelift|winch)' "$RUNNER_TEMP/runtime-tree"; then exit 1; fi
+          builder="$PWD/aot-host/precompile/target/debug/oreslang-aot-build"
+          runner="$PWD/aot-host/run/target/debug/oreslang-aot-run"
+          echo "ORESLANG_AOT_BUILDER=$builder" >> "$GITHUB_ENV"
+          echo "ORESLANG_AOT_BUILDER_SHA256=$(sha256sum "$builder" | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+          echo "ORESLANG_AOT_DEV_RUNNER=$runner" >> "$GITHUB_ENV"
+          echo "ORESLANG_AOT_DEV_RUNNER_SHA256=$(sha256sum "$runner" | cut -d ' ' -f1)" >> "$GITHUB_ENV"
+      - name: Test canonical example identity and real source AOT gate
+        working-directory: wasm
+        run: |
+          set -euo pipefail
+          node --test tests/atto-example-identity.test.mjs tests/real-aot-gate.test.mjs tests/real-compiler-gate.test.mjs
+          npm run test:real-aot
