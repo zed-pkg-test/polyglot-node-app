@@ -1,0 +1,59 @@
+name: Atto WASM public exact stack 396 397 398
+on:
+  push:
+    branches: ["ci/atto-wasm-public-stack-396-397-398-20261129"]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    steps:
+      - name: Source-free runner allocation
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Linux
+          printf 'RUNNER_ALLOCATED=YES\n'
+      - name: Fetch public source exact immutable Git tree anonymously
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir source
+          cd source
+          git init
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.wasm.git a4def276a76f0fd22a91f291a76d268700597ba2
+          git -c core.autocrlf=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = a4def276a76f0fd22a91f291a76d268700597ba2
+          test "$(git rev-parse 'HEAD^{tree}')" = 277b162ba81b7ad0775ee80f1fcaff2e62fa9c2d
+          git fsck --strict --no-reflogs
+          git diff --quiet HEAD --
+          test -z "$(git ls-files --others --exclude-standard)"
+          git log -1 --format='%H %T'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Execute exact frame and tenant refinement regressions
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          node --test --test-reporter=tap tests/actor-frame-event-loop-integration.test.mjs tests/actor-frame-bytes.test.mjs tests/actor-frame-stacks.test.mjs tests/actor-frame-stack-primordials.test.mjs tests/actor-arena.test.mjs tests/tenant-lifecycle-refinement.test.mjs tests/tenant-worker-memory.test.mjs tests/clients-scalar-sourceonly.test.mjs | tee "$RUNNER_TEMP/atto-focused.tap"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/atto-focused.tap"
+          grep -Fx '# skipped 0' "$RUNNER_TEMP/atto-focused.tap"
+          grep -Eq '^# pass [1-9][0-9]*$' "$RUNNER_TEMP/atto-focused.tap"
+      - name: Install clang and lld
+        if: matrix.node == '22'
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Execute complete WASM host suite
+        if: matrix.node == '22'
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm test | tee "$RUNNER_TEMP/atto-full.tap"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/atto-full.tap"
+          echo 'Host suite only: skipped compiler-backed cases are not parity evidence'
