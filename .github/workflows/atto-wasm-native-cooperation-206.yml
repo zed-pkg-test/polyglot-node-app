@@ -1,0 +1,45 @@
+name: Atto WASM native cooperation and AOT
+on:
+  push:
+    branches: ["ci/atto-wasm-native-cooperation-206-20261129"]
+permissions: {}
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Fetch exact public source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir source
+          cd source
+          git init
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --no-tags --depth=1 https://github.com/atto-lang/atto-source.wasm.git eebf9c40dd59696f4e8f1be3f30288affb35de75
+          git -c core.autocrlf=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = eebf9c40dd59696f4e8f1be3f30288affb35de75
+          test "$(git rev-parse 'HEAD^{tree}')" = 3e1dca6d9e9ad55bbb34cfb035a30d79ac021a93
+          git fsck --strict --no-reflogs
+          git diff --quiet HEAD --
+          test -z "$(git ls-files --others --exclude-standard)"
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.96.0 --profile minimal
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Run host reference and native fuel tests
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc --edition=2021 --deny warnings --test aot-host/run/src/amortized_cooperation.rs -o "$RUNNER_TEMP/cooperate"
+          "$RUNNER_TEMP/cooperate"
+          cargo test --locked --manifest-path aot-host/run/Cargo.toml
+          cargo test --locked --manifest-path aot-host/precompile/Cargo.toml
+          cargo tree --locked --manifest-path aot-host/run/Cargo.toml --features insecure-dev-caller-pin > "$RUNNER_TEMP/runtime-tree"
+          if grep -E 'wasmtime(-internal)?-(cranelift|winch)' "$RUNNER_TEMP/runtime-tree"; then exit 1; fi
+      - name: Install LLVM linker
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Native AOT smoke
+        working-directory: source
+        run: bash aot-host/tests/smoke.sh
