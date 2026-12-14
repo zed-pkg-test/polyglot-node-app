@@ -15,14 +15,14 @@ jobs:
           set -euo pipefail
           export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
           git init source
-          git -C source -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.java.git f716b25a6ee9e396df129c6076ac188ca8b7c536
+          git -C source -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.java.git 47002e36902c4043b0a78e8435c866eeef85c4cc
           git -C source checkout --detach FETCH_HEAD
-          test "$(git -C source rev-parse HEAD)" = 'f716b25a6ee9e396df129c6076ac188ca8b7c536'
-          test "$(git -C source rev-parse HEAD^{tree})" = 'd0adff524f2901c0f2b5cadda2ed2f4b57bfa340'
+          test "$(git -C source rev-parse HEAD)" = '47002e36902c4043b0a78e8435c866eeef85c4cc'
+          test "$(git -C source rev-parse HEAD^{tree})" = '1e2062ceeb1164fff13e4ed6648f1b85ae7c8439'
           test -z "$(git -C source status --porcelain)"
           git -C source fsck --full --no-dangling
-          echo 'EXACT_SOURCE_HEAD=f716b25a6ee9e396df129c6076ac188ca8b7c536'
-          echo 'EXACT_SOURCE_TREE=d0adff524f2901c0f2b5cadda2ed2f4b57bfa340'
+          echo 'EXACT_SOURCE_HEAD=47002e36902c4043b0a78e8435c866eeef85c4cc'
+          echo 'EXACT_SOURCE_TREE=1e2062ceeb1164fff13e4ed6648f1b85ae7c8439'
       - name: Setup JDK 25
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
