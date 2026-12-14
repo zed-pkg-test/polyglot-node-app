@@ -15,14 +15,14 @@ jobs:
           set -euo pipefail
           export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
           git init source
-          git -C source -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.js.git 59b057cb07df1fe2a97da04e7bb08bb838bff9fa
+          git -C source -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.js.git db6857be0161ce2ece4603cfd3535a2ca2ff1bdf
           git -C source checkout --detach FETCH_HEAD
-          test "$(git -C source rev-parse HEAD)" = '59b057cb07df1fe2a97da04e7bb08bb838bff9fa'
-          test "$(git -C source rev-parse HEAD^{tree})" = 'ca7028611d554e9003c99e23d8bee5d30d1d9f80'
+          test "$(git -C source rev-parse HEAD)" = 'db6857be0161ce2ece4603cfd3535a2ca2ff1bdf'
+          test "$(git -C source rev-parse HEAD^{tree})" = 'f25dce68a48b41338dd7cb7056231fcb9f167fae'
           test -z "$(git -C source status --porcelain)"
           git -C source fsck --full --no-dangling
-          echo 'EXACT_SOURCE_HEAD=59b057cb07df1fe2a97da04e7bb08bb838bff9fa'
-          echo 'EXACT_SOURCE_TREE=ca7028611d554e9003c99e23d8bee5d30d1d9f80'
+          echo 'EXACT_SOURCE_HEAD=db6857be0161ce2ece4603cfd3535a2ca2ff1bdf'
+          echo 'EXACT_SOURCE_TREE=f25dce68a48b41338dd7cb7056231fcb9f167fae'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
