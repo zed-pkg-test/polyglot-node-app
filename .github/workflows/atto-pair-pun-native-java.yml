@@ -1,0 +1,75 @@
+name: Atto public exact-head Java and LLVM pun gates
+on:
+  push:
+    branches: [ci/atto-pair-pun-native-java]
+permissions:
+  contents: read
+jobs:
+  java:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Fetch public source with no credentials and verify exact tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+          git init source
+          git -C source -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.java.git f716b25a6ee9e396df129c6076ac188ca8b7c536
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = 'f716b25a6ee9e396df129c6076ac188ca8b7c536'
+          test "$(git -C source rev-parse HEAD^{tree})" = 'd0adff524f2901c0f2b5cadda2ed2f4b57bfa340'
+          test -z "$(git -C source status --porcelain)"
+          git -C source fsck --full --no-dangling
+          echo 'EXACT_SOURCE_HEAD=f716b25a6ee9e396df129c6076ac188ca8b7c536'
+          echo 'EXACT_SOURCE_TREE=d0adff524f2901c0f2b5cadda2ed2f4b57bfa340'
+      - name: Setup JDK 25
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Compile and run named-call JUnit
+        working-directory: source
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -Dtest=NamedCallSyntaxGateTest,NamedCallableBindingSignatureTest -DfailIfNoTests=true test
+          for cls in NamedCallSyntaxGateTest NamedCallableBindingSignatureTest; do
+            report=target/surefire-reports/TEST-dev.oreslang.$cls.xml
+            test -s "$report"
+            grep -q '<testcase ' "$report"
+            if grep -Eq '(<failure|<error|<skipped)' "$report"; then exit 1; fi
+          done
+  llvm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Fetch public source with no credentials and verify exact tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+          git init source
+          git -C source -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.llvm.git 7caa6aff04c9c688c6133a96e3a6b1439892bc28
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = '7caa6aff04c9c688c6133a96e3a6b1439892bc28'
+          test "$(git -C source rev-parse HEAD^{tree})" = '2ae6fd83d403d34d251e2fe9eccbd3afcff55ab8'
+          test -z "$(git -C source status --porcelain)"
+          git -C source fsck --full --no-dangling
+          echo 'EXACT_SOURCE_HEAD=7caa6aff04c9c688c6133a96e3a6b1439892bc28'
+          echo 'EXACT_SOURCE_TREE=2ae6fd83d403d34d251e2fe9eccbd3afcff55ab8'
+      - name: Install compiler dependencies
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake clang llvm-dev jq
+      - name: Build real LLVM frontend
+        working-directory: source
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+          cmake --build build --parallel 2
+      - name: Run named-call guest and rejection tests
+        working-directory: source
+        run: |
+          set -euo pipefail
+          ctest --test-dir build --show-only=json-v1 > build/named-tests.json
+          for name in native_named_call_pun_duplicate native_named_call_pun_typed_gate native_named_call_pun_expression native_named_call_reordered_guest; do
+            jq -e --arg name "$name" '.tests | any(.name == $name)' build/named-tests.json
+          done
+          ctest --test-dir build -R '^native_named_(call_|member_)' --output-on-failure --no-tests=error --timeout 180 --parallel 2
