@@ -1,0 +1,35 @@
+name: Atto public exact-head Pair pun regression
+on:
+  push:
+    branches: [ci/atto-pair-pun-exact-59b057c]
+permissions:
+  contents: read
+jobs:
+  js:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch public source with no credentials and verify exact tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+          git init source
+          git -C source -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.js.git 59b057cb07df1fe2a97da04e7bb08bb838bff9fa
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = '59b057cb07df1fe2a97da04e7bb08bb838bff9fa'
+          test "$(git -C source rev-parse HEAD^{tree})" = 'ca7028611d554e9003c99e23d8bee5d30d1d9f80'
+          test -z "$(git -C source status --porcelain)"
+          git -C source fsck --full --no-dangling
+          echo 'EXACT_SOURCE_HEAD=59b057cb07df1fe2a97da04e7bb08bb838bff9fa'
+          echo 'EXACT_SOURCE_TREE=ca7028611d554e9003c99e23d8bee5d30d1d9f80'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Execute actual Node tests
+        working-directory: source
+        run: |
+          node --test tests/named-argument-separators-v1.test.mjs tests/named-arguments.test.mjs tests/stored-static-product-apply.test.mjs tests/stored-heterogeneous-product-apply.test.mjs tests/program-v2-public-arity.test.mjs
+      - name: Execute all JavaScript repository tests
+        working-directory: source
+        run: node --test tests/*.test.mjs
