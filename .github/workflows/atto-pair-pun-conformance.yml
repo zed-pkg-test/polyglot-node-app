@@ -1,0 +1,41 @@
+name: Atto named-pun public conformance exact heads
+on:
+  push:
+    branches: [ci/atto-pair-pun-conformance]
+permissions:
+  contents: read
+jobs:
+  js-registry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch and verify both public trees without credentials
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+          git init compiler
+          git -C compiler -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-source.js.git db6857be0161ce2ece4603cfd3535a2ca2ff1bdf
+          git -C compiler checkout --detach FETCH_HEAD
+          test "$(git -C compiler rev-parse HEAD)" = 'db6857be0161ce2ece4603cfd3535a2ca2ff1bdf'
+          test "$(git -C compiler rev-parse HEAD^{tree})" = 'f25dce68a48b41338dd7cb7056231fcb9f167fae'
+          test -z "$(git -C compiler status --porcelain)"
+          git -C compiler fsck --full --no-dangling
+          echo 'compiler_HEAD=db6857be0161ce2ece4603cfd3535a2ca2ff1bdf'
+          echo 'compiler_TREE=f25dce68a48b41338dd7cb7056231fcb9f167fae'
+          git init registry
+          git -C registry -c credential.helper= fetch --depth=1 https://github.com/atto-lang/atto-platform-conformance.git 25862f2d14c30c21872efa926739905f42093d33
+          git -C registry checkout --detach FETCH_HEAD
+          test "$(git -C registry rev-parse HEAD)" = '25862f2d14c30c21872efa926739905f42093d33'
+          test "$(git -C registry rev-parse HEAD^{tree})" = 'c853d79a0c4884ba031c329cd9b765d06377ed76'
+          test -z "$(git -C registry status --porcelain)"
+          git -C registry fsck --full --no-dangling
+          echo 'registry_HEAD=25862f2d14c30c21872efa926739905f42093d33'
+          echo 'registry_TREE=c853d79a0c4884ba031c329cd9b765d06377ed76'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Validate registry and execute actual compiler guests
+        run: |
+          set -euo pipefail
+          node registry/conformance/verify-named-argument-punning-js-v1.mjs --validate-only
+          node registry/conformance/verify-named-argument-punning-js-v1.mjs compiler
